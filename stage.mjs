@@ -76,21 +76,24 @@ function drawActor(ctx, image, name, speaking, time, audioLevel, reducedMotion) 
 
 function drawBoard(ctx, episode, phase, time, remaining, reducedMotion) {
   const log = phase === 'LOG';
-  const open = phase === 'STANDBY' || phase === 'OPEN' || log || !episode.candidates?.length;
+  const buffering = phase === 'BUFFER';
+  const open = phase === 'STANDBY' || phase === 'OPEN' || log || buffering || !episode.candidates?.length;
   const solved = ['REVEAL', 'RESOLUTION', 'CLOSED'].includes(phase);
   const x = 367;
   const y = 151;
   const w = 546;
   rounded(ctx, x, y, w, 344, 18, '#10221de8', solved ? '#a2bf77' : '#93b5976b');
   const featureLabel = { CLUES: 'FIELD NOTES', THINK: 'INVESTIGATION', REVEAL: 'THE REVEAL', RESOLUTION: 'AFTER THE SIGNAL', CLOSED: 'TRANSMISSION ENDS' }[phase];
-  write(ctx, log ? 'STATION LOG' : (episode.hook && featureLabel) || (solved ? 'CASE SOLVED' : 'LUNAR DISPATCH'), x + 26, y + 33, { color: solved ? MINT : AMBER, size: 16, font: MONO });
+  write(ctx, log ? 'STATION LOG' : buffering ? 'INCOMING DISPATCH' : (episode.hook && featureLabel) || (solved ? 'CASE SOLVED' : 'LUNAR DISPATCH'), x + 26, y + 33, { color: solved ? MINT : AMBER, size: 16, font: MONO });
   write(ctx, log ? `PART ${episode.chapter} OF 6` : episode.topic.toUpperCase(), x + w - 26, y + 33, { color: MUTED, size: 15, font: MONO, align: 'right' });
   ctx.fillStyle = '#91ad8862';
   ctx.fillRect(x + 22, y + 49, w - 44, 1);
 
   if (open) {
-    const lines = wrap(ctx, log ? episode.logTitle : episode.title, 468, 50);
-    lines.forEach((line, i) => write(ctx, line, 640, y + 144 - (lines.length - 1) * 17 + i * 52, { size: 50, align: 'center', weight: 800 }));
+    const title = log ? episode.logTitle : episode.title;
+    const size = title.length > 49 ? 38 : 50;
+    const lines = wrap(ctx, title, 468, size);
+    lines.forEach((line, i) => write(ctx, line, 640, y + 144 - (lines.length - 1) * 20 + i * (size + 2), { size, align: 'center', weight: 800 }));
     for (let i = 0; i < 39; i++) {
       const pulse = reducedMotion ? 1 : .7 + .3 * Math.sin(time * .009 + i * .37);
       const height = 8 + 27 * pulse * Math.sin((i + 1) * Math.PI / 40) ** 2;

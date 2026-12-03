@@ -14,7 +14,7 @@ const sound = createSound();
 const state = { episode: null, beat: null, running: false, remaining: 0, time: 0, audioLevel: 0 };
 const mediaFormats = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'];
 const recordType = 'MediaRecorder' in window && 'captureStream' in canvas && mediaFormats.find(type => MediaRecorder.isTypeSupported(type));
-const seedKey = 'night-shift-relay-programme';
+const seedKey = 'night-shift-relay-next-case';
 let activeRecording;
 let lastRecordingUrl;
 let action = false;
@@ -22,6 +22,10 @@ let assetsReady = false;
 let waitingForVoices = false;
 let voiceFailed = false;
 let exitTimer;
+let retryTimer;
+let retries = 0;
+let awakeLock;
+let requestingWakeLock = false;
 
 const voices = createVoiceLibrary(percent => {
   voiceStatus.textContent = `Downloading the voice model to this browser · ${Math.min(100, percent)}%`;
@@ -29,7 +33,9 @@ const voices = createVoiceLibrary(percent => {
 
 function startingSeed() {
   try {
-    const value = Number(localStorage.getItem(seedKey));
+    const saved = localStorage.getItem(seedKey);
+    const prior = localStorage.getItem('night-shift-relay-programme');
+    const value = saved !== null ? Number(saved) : prior === null ? 0 : Number(prior) + 1;
     return Number.isSafeInteger(value) && value >= 0 && value < 4294967295 ? value : 0;
   } catch { return 0; }
 }
@@ -63,12 +69,15 @@ function showBeat(episode, index) {
   if (index === 0) {
     if (activeRecording && activeRecording.seed !== episode.seed) stopRecording();
     displayEpisode(episode);
-    savePosition(episode);
+    savePosition(episode, true);
     waitingForVoices = false;
     voiceFailed = false;
+    retries = 0;
     voices.trim(episode.seed);
     if (episode.featureIndex >= 2) voices.prime();
-    voices.prepare(buildProgrammeCase(episode.seed + 1))?.catch(() => {});
+    for (let distance = 1; distance <= 3; distance++) {
+      voices.prepare(buildProgrammeCase(episode.seed + distance))?.catch(() => {});
+    }
     voiceStatus.textContent = 'Both voices rendered locally for this case.';
     syncControls();
   }
@@ -86,15 +95,42 @@ function showBeat(episode, index) {
   return length;
 }
 
-function savePosition(episode) {
-  try { localStorage.setItem(seedKey, String(episode.seed % 4294967295)); } catch { /* optional persistence */ }
+function savePosition(episode, started = false) {
+  const next = episode.seed + Number(started);
+  try { localStorage.setItem(seedKey, String(next)); } catch { /* optional persistence */ }
 }
 
-function failedToBuffer() {
+function keepScreenAwake() {
+  if (!state.running) {
+    awakeLock?.release().catch(() => {});
+    awakeLock = undefined;
+    return;
+  }
+  if (!navigator.wakeLock || document.hidden || awakeLock || requestingWakeLock) return;
+  requestingWakeLock = true;
+  navigator.wakeLock.request('screen').then(lock => {
+    if (!state.running) return lock.release();
+    awakeLock = lock;
+    lock.addEventListener('release', () => { if (awakeLock === lock) awakeLock = undefined; }, { once: true });
+  }).catch(() => {}).finally(() => { requestingWakeLock = false; });
+}
+
+function failedToBuffer(reconnect = false) {
   waitingForVoices = false;
   voiceFailed = true;
-  sound.setRunning(false);
-  voiceStatus.textContent = 'The voice model could not finish. Check your connection, then select Retry show.';
+  if (reconnect) {
+    const delay = Math.min(30000, 5000 * 2 ** retries++);
+    voiceStatus.textContent = `Voice connection interrupted. Retrying in ${delay / 1000} seconds…`;
+    setCaption({ phase: 'BUFFER', text: 'Reconnecting to the next dispatch.' });
+    retryTimer = setTimeout(() => {
+      retryTimer = undefined;
+      player.play();
+      syncControls();
+    }, delay);
+  } else {
+    sound.setRunning(false);
+    voiceStatus.textContent = 'The voice model could not finish. Check your connection, then select Retry show.';
+  }
   syncControls();
 }
 
@@ -108,23 +144,25 @@ const player = createPlayer({
     waitingForVoices = true;
     voiceFailed = false;
     displayEpisode(episode);
-    setCaption(null);
+    savePosition(episode);
+    setCaption({ phase: 'BUFFER', text: 'The next transmission is coming in.' });
     voiceStatus.textContent = 'Preparing complete voice lines for the next case…';
     syncControls();
   },
-  onError: failedToBuffer,
+  onError: () => failedToBuffer(true),
 });
 displayEpisode(player.episode);
 setCaption(null);
 
 function syncControls() {
-  state.running = player.running;
+  state.running = player.running || retryTimer !== undefined;
+  keepScreenAwake();
   play.disabled = !assetsReady || action;
   play.textContent = assetsReady ? (state.running ? 'Pause show' : voiceFailed ? 'Retry show' : 'Start show') : 'Loading studio…';
   find('stage-start').disabled = play.disabled;
   find('stage-start').hidden = !document.body.classList.contains('broadcast') || state.running;
   const status = find('show-status');
-  status.textContent = waitingForVoices && state.running ? 'Buffering' : state.running ? 'Playing' : 'Standby';
+  status.textContent = retryTimer !== undefined ? 'Reconnecting' : waitingForVoices && state.running ? 'Buffering' : state.running ? 'Playing' : 'Standby';
   status.classList.toggle('playing', state.running);
   record.disabled = !assetsReady || !recordType || !voices.ready(player.episode.seed) || action || activeRecording?.recorder.state === 'inactive';
   record.querySelector('b').textContent = activeRecording ? 'Finish recording' : 'Record case';
@@ -134,9 +172,11 @@ function syncControls() {
 
 async function toggleShow() {
   if (play.disabled) return;
-  if (player.running) {
+  if (state.running) {
     stopRecording();
     player.pause();
+    clearTimeout(retryTimer);
+    retryTimer = undefined;
     action = true;
     syncControls();
     try { await sound.pause(); }
@@ -243,13 +283,14 @@ canvas.addEventListener('click', () => {
 document.addEventListener('keydown', event => {
   if (event.key === 'Escape' && document.body.classList.contains('broadcast')) setBroadcast(false);
 });
+document.addEventListener('visibilitychange', keepScreenAwake);
 find('next').addEventListener('click', () => {
   if (action) return;
   stopRecording();
   sound.stopSpeech();
   player.next();
   voices.trim(player.episode.seed);
-  if (!player.running) {
+  if (!player.running && retryTimer === undefined) {
     displayEpisode(player.episode);
     savePosition(player.episode);
     setCaption(null);
