@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#121815">
+  <meta name="description" content="Mira and Patch solve an endless shift of mysteries at a lunar radio station.">
+  <title>Night Shift Relay</title>
+  <link rel="icon" href="assets/station.webp" type="image/webp">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="studio.mjs"></script>
+</head>
+<body>
+  <header class="masthead studio-only">
+    <div class="wordmark"><span class="station-mark" aria-hidden="true">◉</span> Night Shift Relay</div>
+    <button class="button outline" type="button" id="broadcast">Broadcast view</button>
+  </header>
+  <main class="studio">
+    <div class="intro studio-only">
+      <h1>Broadcast studio</h1>
+      <p>Strange transmissions. Impossible clues. Two robots on the night shift.</p>
+    </div>
+    <div class="layout">
+      <section class="programme" aria-label="Programme monitor">
+        <div class="stage" id="stage">
+          <canvas width="1280" height="720" id="programme" aria-label="Night Shift Relay animated stage"></canvas>
+          <button type="button" class="button primary stage-start" id="stage-start" hidden>Start show</button>
+          <button type="button" class="button outline exit-broadcast" id="exit-broadcast" hidden>Studio view</button>
+        </div>
+        <div class="transport studio-only">
+          <button class="button primary" type="button" id="play" disabled>Loading studio…</button>
+          <button class="button outline" type="button" id="next">Next case</button>
+          <button class="button outline" type="button" id="mute" aria-pressed="false">Mute preview</button>
+          <button class="button outline record" type="button" id="record" disabled><span aria-hidden="true"></span><b>Record case</b></button>
+        </div>
+        <div class="record-result studio-only" id="record-result" hidden></div>
+      </section>
+      <aside class="studio-only sidebar" aria-label="Broadcast information">
+        <section class="panel current">
+          <div class="panel-heading"><h2>Current dispatch</h2><span class="status" id="show-status">Standby</span></div>
+          <p class="case-topic" id="case-topic"></p>
+          <h3 id="case-title"></h3>
+          <p class="case-hook" id="case-hook" hidden></p>
+          <p class="speaker" id="speaker"></p>
+          <p class="line" id="line"></p>
+        </section>
+        <section class="panel lineup">
+          <div class="panel-heading"><h2>Coming up</h2></div>
+          <ul id="lineup"></ul>
+        </section>
+        <p class="voice-status" id="voice-status" role="status">Loading character voices…</p>
+      </aside>
+    </div>
+    <section class="air-help studio-only" aria-labelledby="air-title">
+      <h2 id="air-title">Going on air</h2>
+      <p>Start the show, turn on Broadcast view, and capture the browser window and its audio in OBS. Record case saves the stage, voices, and captions as one video.</p>
+      <a href="broadcast-guide.html">Read the broadcast and YouTube guide</a>
+    </section>
+  </main>
+  <div class="sr-only" id="caption" aria-live="polite"></div>
+  <noscript>This show needs JavaScript to play.</noscript>
+</body>
+</html>
